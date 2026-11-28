@@ -1,0 +1,8 @@
+# Cambios
+
+## 0.1.0 preliminar
+
+- Primera versión experimental de la aplicación y documentación pública.
+- Mantenimiento con SQLite, ejecución programada y confirmación visual.
+- Telemetría local y vista previa del patrón; no se ha validado la salida física.
+- Detección de Python 3.13 y comprobación de instalación, actualización y desinstalación en una instancia temporal.
