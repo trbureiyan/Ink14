@@ -1,4 +1,6 @@
-# INK / 14
+# <img width="75" height="75" alt="ink14-serigrafia-cobalto" src="https://github.com/user-attachments/assets/9f7b31db-ce0f-47c2-af67-681016a1163f" />
+
+<img width="811" height="423" alt="image" src="https://github.com/user-attachments/assets/e149b757-18bc-420d-b392-a2e05a9df8cc" />
 
 Utilidad ligera para mantenimiento preventivo y monitoreo local de impresoras de tinta. El repositorio se creó inicialmente con el nombre **Printa**. La aplicación se probó localmente con una HP Smart Tank 583; otras impresoras y configuraciones no están verificadas.
 
