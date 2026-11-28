@@ -25,6 +25,8 @@ $app = Join-Path $homeDir 'app'
 $start = Join-Path ([Environment]::GetFolderPath('Programs')) "$name.lnk"
 $desktopLink = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) "$name.lnk"
 $pythonw = Join-Path $app '.venv\Scripts\pythonw.exe'
+$icon = Join-Path $app 'ink14app\ink14.ico'
+$sourceIcon = Join-Path $PSScriptRoot 'ink14app\ink14.ico'
 $marker = Join-Path $app '.ink14-managed'
 if ($RemoveData -and $Action -ne 'uninstall') { throw '-RemoveData solo se acepta al desinstalar.' }
 if ($Action -ne 'uninstall') {
@@ -41,7 +43,7 @@ if ($Action -ne 'uninstall') {
 }
 if ($DryRun) {
     [pscustomobject]@{ Action=$Action; App=$app; Data=(Join-Path $homeDir 'data'); Start=$start;
-        Desktop=$Desktop.IsPresent; PreserveData=(-not $RemoveData); Task=$task; Python=$Python }
+        Desktop=$Desktop.IsPresent; PreserveData=(-not $RemoveData); Task=$task; Python=$Python; Icon=$icon }
     return
 }
 if ($TestInstance -and (Test-Path -LiteralPath $homeDir)) {
@@ -90,6 +92,7 @@ if ($Action -eq 'uninstall') {
 if ((Test-Path -LiteralPath $app) -and -not (Test-Path -LiteralPath $marker -PathType Leaf)) {
     throw "La carpeta $app existe y no pertenece a este instalador."
 }
+if (-not (Test-Path -LiteralPath $sourceIcon -PathType Leaf)) { throw "No se encontró el icono: $sourceIcon" }
 New-Item -ItemType Directory -Path $app -Force | Out-Null
 if ($TestInstance) {
     Set-Content -LiteralPath (Join-Path $homeDir '.ink14-test') -Value $TestInstance
@@ -102,6 +105,7 @@ foreach ($file in @('launch.pyw','task.ps1','install.ps1','pyproject.toml','uv.l
 if ($PSScriptRoot -ne $app) {
     New-Item -ItemType Directory -Path (Join-Path $app 'ink14app') -Force | Out-Null
     Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'ink14app') -Filter '*.py' | Copy-Item -Destination (Join-Path $app 'ink14app') -Force
+    Copy-Item -LiteralPath $sourceIcon -Destination $icon -Force
 }
 $previousEnv = $env:UV_PROJECT_ENVIRONMENT
 try {
@@ -125,6 +129,7 @@ foreach ($path in $links) {
     $shortcut.TargetPath = $pythonw
     $shortcut.Arguments = '"{0}" gui' -f (Join-Path $app 'launch.pyw')
     $shortcut.WorkingDirectory = $app
+    $shortcut.IconLocation = "$icon,0"
     $shortcut.Description = 'INK / 14 — mantenimiento de impresora'
     $shortcut.Save()
 }

@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- El isotipo cobalto se usa en la ventana y en los accesos directos de Windows.
+
 ## 0.1.0 preliminar
 
 - Primera versión experimental de la aplicación y documentación pública.

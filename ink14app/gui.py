@@ -3,9 +3,10 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, time, timedelta
 import json
 from math import ceil
+from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QDateTime, Qt, QTimer
-from PySide6.QtGui import QFont, QPalette, QColor
+from PySide6.QtGui import QFont, QIcon, QPalette, QColor
 from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDateTimeEdit, QDialog, QDialogButtonBox,
@@ -399,6 +400,7 @@ class Window(QMainWindow):
 def show(app, reminder=False):
     qt = QApplication([])
     qt.setApplicationName("INK / 14")
+    qt.setWindowIcon(QIcon(str(Path(__file__).with_name("ink14.ico"))))
     qt.setStyle("Fusion")
     qt.setFont(QFont("Segoe UI", 10))
     apply_theme(qt, app.settings()["theme"] == "dark")
