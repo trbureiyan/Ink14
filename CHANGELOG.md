@@ -3,7 +3,7 @@
 ## Sin publicar
 
 - Nueva pantalla de inicio: un estado, una acción principal y la tinta a la vista, con iconos de Tabler.
-- El isotipo cobalto se usa en la ventana y en los accesos directos de Windows.
+- El isotipo cobalto, sobre un cuadro color papel, se usa en la ventana y en los accesos directos de Windows.
 - La detección reconoce la impresora cuando Windows solo registra su dirección IPPS como `https`.
 - La ventana sigue el trabajo en cola y ofrece confirmar la página cuando Windows termina con él.
 

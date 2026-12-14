@@ -59,3 +59,18 @@ def test_installer_reports_icon_destination():
     assert result.returncode == 0, result.stderr
     plan = json.loads(result.stdout)
     assert plan.get("Icon") == str(Path(plan["App"]) / "ink14app" / "ink14.ico")
+
+
+def test_icon_is_ink_on_a_paper_tile():
+    from PySide6.QtGui import QImage
+
+    data = ICON.read_bytes()
+    for index in range(7):
+        length, offset = struct.unpack_from("<2I", data, 6 + index * 16 + 8)
+        image = QImage.fromData(data[offset:offset + length], "PNG")
+        size = image.width()
+        edge = image.pixelColor(size // 2, 0)
+        assert edge.alpha() == 255 and edge.lightness() > 200, f"{size}px: sin fondo"
+        assert image.pixelColor(0, 0).alpha() < 128, f"{size}px: esquinas sin redondear"
+        assert any(image.pixelColor(x, y).blue() - image.pixelColor(x, y).red() > 80
+                   for x in range(size) for y in range(size)), f"{size}px: sin tinta"
