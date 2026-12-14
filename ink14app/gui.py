@@ -74,6 +74,9 @@ class Window(QMainWindow):
         self.future = None
         self.timer = QTimer(self, interval=80)
         self.timer.timeout.connect(self.finish)
+        # A page can stay queued long after send() returns. Only reconciles; never sends.
+        self.follow = QTimer(self, interval=3000)
+        self.follow.timeout.connect(lambda: self.work(self.app.run))
         self.setWindowTitle("INK / 14")
         self.resize(820, 610)
         self.setMinimumSize(710, 570)
@@ -298,6 +301,10 @@ class Window(QMainWindow):
         if c["snoozed"] and c["snoozed"] > self.app.now():
             note += " · Reanudar: " + when(c["snoozed"])
         self.note.setText(note)
+        if c["state"] not in {"PRINTING", "SUBMITTING"}:
+            self.follow.stop()
+        elif not self.follow.isActive():
+            self.follow.start()
         self.retry.setVisible(c["state"] == "UNVERIFIED")
         self.primary.setText("&Confirmar página" if c["state"] == "UNVERIFIED" else "&Imprimir ahora")
         self.primary.setEnabled(c["state"] not in {"SUBMITTING", "PRINTING"} and bool(cfg["queue"]))

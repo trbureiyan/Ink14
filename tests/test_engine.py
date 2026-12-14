@@ -147,3 +147,32 @@ def test_offline_reading_preserves_last_value(setup):
     rows = app.readings("test")
     assert rows[0]["availability"] == "UNREACHABLE"
     assert next(r for r in rows if r["color"] == "K")["value"] == 53
+
+
+def test_window_follows_a_queued_job_until_it_asks_for_confirmation(setup, monkeypatch):
+    import time
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    gui = importlib.import_module("ink14app.gui")
+    app, printer, now, make = setup
+    printer.job = (42, "PRINTING")
+    printer.probe = lambda full=False: "AVAILABLE"
+    app.update(app.status(), "PRINTING", "Cola: PRINTING", queue="synthetic")
+    monkeypatch.setattr(gui, "queues", lambda: [])
+    qt = QApplication.instance() or QApplication([])
+    window = gui.Window(app)
+
+    def wait_until(condition):
+        deadline = time.monotonic() + 10
+        while not condition():
+            assert time.monotonic() < deadline, f"la ventana sigue en {window.state.text()!r}"
+            qt.processEvents()
+            time.sleep(.02)
+
+    wait_until(lambda: window.future is not None)
+    wait_until(lambda: window.future is None)
+    assert window.state.text() == "En cola"
+    printer.job = None  # Windows terminó con el trabajo después de la primera consulta.
+    wait_until(lambda: window.primary.text() == "&Confirmar página")
+    assert app.status()["confirmed"] is None and printer.sends == 0
+    window.close()

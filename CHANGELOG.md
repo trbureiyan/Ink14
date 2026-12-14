@@ -4,6 +4,7 @@
 
 - El isotipo cobalto se usa en la ventana y en los accesos directos de Windows.
 - La detección reconoce la impresora cuando Windows solo registra su dirección IPPS como `https`.
+- La ventana sigue el trabajo en cola y ofrece confirmar la página cuando Windows termina con él.
 
 ## 0.1.0 preliminar
 
