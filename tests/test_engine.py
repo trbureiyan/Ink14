@@ -171,8 +171,8 @@ def test_window_follows_a_queued_job_until_it_asks_for_confirmation(setup, monke
 
     wait_until(lambda: window.future is not None)
     wait_until(lambda: window.future is None)
-    assert window.state.text() == "En cola"
+    assert window.state.text() == "Imprimiendo…"
     printer.job = None  # Windows terminó con el trabajo después de la primera consulta.
-    wait_until(lambda: window.primary.text() == "&Confirmar página")
+    wait_until(lambda: window.primary.text() == "&Sí, salió")
     assert app.status()["confirmed"] is None and printer.sends == 0
     window.close()

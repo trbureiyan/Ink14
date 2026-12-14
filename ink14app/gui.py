@@ -10,12 +10,14 @@ from PySide6.QtGui import QFont, QIcon, QPalette, QColor
 from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDateTimeEdit, QDialog, QDialogButtonBox,
-    QFormLayout, QFrame, QHBoxLayout, QInputDialog, QLabel, QMainWindow,
+    QFormLayout, QHBoxLayout, QInputDialog, QLabel, QMainWindow,
     QMessageBox, QProgressBar, QPushButton, QSpinBox, QTabWidget, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from . import home
 from .cli import TZ
+from .icons import pixmap
 from .pattern import svg
 from .windows import queues
 
@@ -23,47 +25,78 @@ STATES = dict(SCHEDULED="Programado", DUE="Vencido", WAITING_FOR_PRINTER="Impres
               WAITING_FOR_USER="Requiere intervención", SNOOZED="Pospuesto",
               SUBMITTING="Enviando", PRINTING="En cola", UNVERIFIED="Por verificar",
               COMPLETED="Confirmado", FAILED="Error", REMINDER="Recordatorio")
-OPERATING = dict(AVAILABLE="Accesible", SLEEP="En suspensión (informado)",
-                 BLOCKED="Requiere atención", UNREACHABLE="Sin respuesta",
-                 OFF="Apagada (observada)", UNKNOWN="Desconocida")
 COLORS = {"K": ("Negro", "#8c8d91"), "C": ("Cian", "#00aeba"),
           "M": ("Magenta", "#d74d84"), "Y": ("Amarillo", "#c19b21")}
+THEMES = {
+    True: dict(bg="#141516", fg="#f2efe8", muted="#a9a8a3", line="#303234", panel="#1f2123", accent="#00aeba",
+               on_accent="#04272a", success="#5cc98b", warning="#e0a93b", danger="#ec6f6f"),
+    False: dict(bg="#f7f5ef", fg="#1f201e", muted="#5f605b", line="#dcd9d0", panel="#ffffff", accent="#00727a",
+                on_accent="#ffffff", success="#23804f", warning="#8a6100", danger="#b3261e"),
+}
+ACTION_ICONS = dict(print="printer", confirm="check", check="refresh", settings="settings")
 
 
 def when(value):
     return datetime.fromtimestamp(value, TZ).strftime("%d/%m/%Y · %H:%M") if value else "—"
 
 
-def action(text, fn):
+def readable(evidence):
+    if evidence and evidence.startswith('{"interval"'):
+        return f"Intervalo de {json.loads(evidence)['interval']} días"
+    return evidence or ""
+
+
+def action(text, fn, name=""):
     b = QPushButton(text)
+    b.setObjectName(name)
     b.clicked.connect(fn)
     return b
 
 
+def label(name="", centered=False):
+    item = QLabel()
+    item.setObjectName(name)
+    item.setTextFormat(Qt.TextFormat.PlainText)
+    item.setWordWrap(True)
+    if centered:
+        item.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    return item
+
+
 def apply_theme(app, dark):
-    bg, fg, line, panel = ("#171818", "#f1eee5", "#60615f", "#262727") if dark else (
-        "#f5f2e9", "#252623", "#777873", "#ffffff")
+    c = THEMES[dark]
     palette = QPalette()
-    for role, color in [(QPalette.ColorRole.Window, bg), (QPalette.ColorRole.WindowText, fg),
-                        (QPalette.ColorRole.Base, panel), (QPalette.ColorRole.Text, fg),
-                        (QPalette.ColorRole.ButtonText, fg), (QPalette.ColorRole.Button, panel),
-                        (QPalette.ColorRole.Highlight, "#00777e"),
-                        (QPalette.ColorRole.HighlightedText, "#ffffff")]:
+    for role, color in [(QPalette.ColorRole.Window, c["bg"]), (QPalette.ColorRole.WindowText, c["fg"]),
+                        (QPalette.ColorRole.Base, c["panel"]), (QPalette.ColorRole.Text, c["fg"]),
+                        (QPalette.ColorRole.ButtonText, c["fg"]), (QPalette.ColorRole.Button, c["panel"]),
+                        (QPalette.ColorRole.Highlight, c["accent"]),
+                        (QPalette.ColorRole.HighlightedText, c["on_accent"])]:
         palette.setColor(role, QColor(color))
     app.setPalette(palette)
-    app.setStyleSheet(f"""
-        QWidget {{ color: {fg}; }} QToolTip {{ background:{panel}; color:{fg}; }}
-        QPushButton {{ background: {panel}; border: 1px solid {line}; padding: 7px 11px; }}
-        QPushButton:focus, QComboBox:focus, QSpinBox:focus {{ border: 2px solid #00aeba; }}
-        QPushButton:disabled {{ color: #888888; }}
-        QPushButton#primary {{ background: #006a72; color: white; border-color: #008b95; }}
-        QTabBar::tab {{ padding: 9px 16px; border-bottom: 1px solid {line}; }}
-        QTabBar::tab:selected {{ border-bottom: 3px solid #00aeba; }}
-        QTabWidget::pane {{ border: 0; margin-top: 10px; }}
-        QFrame#rule {{ background: {line}; max-height: 1px; }}
-        QProgressBar {{ border: 1px solid {line}; background: {panel}; }}
-        QProgressBar::chunk {{ background: #00777e; }}
-    """)
+    app.setStyleSheet("""
+        QWidget {{ color: {fg}; }}
+        QToolTip {{ background: {panel}; color: {fg}; border: 1px solid {line}; }}
+        QLabel#title {{ font-size: 22px; font-weight: 600; }}
+        QLabel#muted {{ color: {muted}; }}
+        QLabel#section {{ font-weight: 600; margin-top: 8px; }}
+        QPushButton {{ background: {panel}; border: 1px solid {line}; border-radius: 6px; padding: 8px 14px; }}
+        QPushButton:hover {{ border-color: {muted}; }}
+        QPushButton[emphasis="true"] {{ background: {accent}; color: {on_accent}; border-color: {accent};
+                                        font-weight: 600; }}
+        QPushButton#flat {{ background: transparent; border-color: transparent; color: {muted};
+                            padding: 4px 8px; }}
+        QPushButton:focus, QComboBox:focus {{ border: 2px solid {accent}; }}
+        QPushButton[emphasis="true"]:focus {{ border: 2px solid {fg}; }}
+        QComboBox {{ background: {panel}; border: 1px solid {line}; border-radius: 6px; padding: 4px 8px; }}
+        QTabWidget::pane {{ border: 0; border-top: 1px solid {line}; }}
+        QTabBar::tab {{ background: transparent; color: {muted}; padding: 8px 14px;
+                        border-bottom: 2px solid transparent; }}
+        QTabBar::tab:selected {{ color: {fg}; border-bottom: 2px solid {accent}; }}
+        QTableWidget {{ background: {panel}; border: 1px solid {line}; gridline-color: {line}; }}
+        QHeaderView::section {{ background: {bg}; color: {muted}; border: 0; padding: 5px; }}
+        QProgressBar {{ background: {line}; border: 0; border-radius: 3px; }}
+        QProgressBar::chunk {{ border-radius: 3px; }}
+    """.format(**c))
 
 
 class Window(QMainWindow):
@@ -78,123 +111,106 @@ class Window(QMainWindow):
         self.follow = QTimer(self, interval=3000)
         self.follow.timeout.connect(lambda: self.work(self.app.run))
         self.setWindowTitle("INK / 14")
-        self.resize(820, 610)
-        self.setMinimumSize(710, 570)
+        self.resize(640, 540)
+        self.setMinimumSize(580, 500)
         root = QWidget()
         self.setCentralWidget(root)
         layout = QVBoxLayout(root)
-        layout.setContentsMargins(30, 20, 30, 16)
-        header = QHBoxLayout()
-        name = QLabel("INK / 14")
-        name.setFont(QFont("Segoe UI", 20, QFont.Weight.DemiBold))
-        header.addWidget(name)
-        header.addStretch()
-        header.addWidget(QLabel("MANTENIMIENTO   /   IMPRESIÓN"))
-        layout.addLayout(header)
-        line = QFrame(objectName="rule")
-        line.setFixedHeight(1)
-        layout.addWidget(line)
+        layout.setContentsMargins(22, 10, 22, 12)
+        self.dark = None
         self.tabs = QTabWidget()
         layout.addWidget(self.tabs, 1)
-        self.main_tab()
-        self.ink_tab()
+        self.home_tab()
         self.history_tab()
         self.config_tab()
-        self.message = QLabel("")
-        self.message.setWordWrap(True)
+        self.message = label("muted")
         layout.addWidget(self.message)
         self.render()
         QTimer.singleShot(0, lambda: self.work(self.sync))
 
     def panel(self, title):
         page = QWidget()
-        l = QVBoxLayout(page)
+        box = QVBoxLayout(page)
+        box.setContentsMargins(4, 14, 4, 4)
         self.tabs.addTab(page, title)
-        return l
+        return box
 
-    def main_tab(self):
-        box = self.panel("&Ciclo")
+    def home_tab(self):
+        box = self.panel("&Inicio")
+        box.addStretch(2)
+        self.glyph = label(centered=True)
+        self.state = label("title", centered=True)
+        self.note = label("muted", centered=True)
+        for widget in (self.glyph, self.state, self.note):
+            box.addWidget(widget)
+        box.addSpacing(16)
         row = QHBoxLayout()
-        time_box = QVBoxLayout()
-        self.days = QLabel()
-        self.days.setFont(QFont("Consolas", 52))
-        time_box.addWidget(QLabel("RESTANTES PARA MANTENIMIENTO"))
-        time_box.addWidget(self.days)
-        self.progress = QProgressBar()
-        self.progress.setTextVisible(False)
-        self.progress.setFixedHeight(6)
-        self.progress.setAccessibleName("Progreso del intervalo")
-        time_box.addWidget(self.progress)
-        row.addLayout(time_box, 3)
-        details = QFormLayout()
-        self.state, self.operating, self.last, self.next = (QLabel() for _ in range(4))
-        for label, widget in (("Ciclo", self.state), ("Impresora", self.operating),
-                              ("Último confirmado", self.last), ("Vencimiento", self.next)):
-            details.addRow(label, widget)
-        row.addLayout(details, 4)
-        box.addLayout(row)
-        box.addSpacing(15)
-        self.note = QLabel()
-        self.note.setTextFormat(Qt.TextFormat.PlainText)
-        self.note.setWordWrap(True)
-        self.note.setMinimumHeight(58)
-        box.addWidget(self.note)
-        row = QHBoxLayout()
-        self.primary = action("&Imprimir ahora", self.primary_action)
-        self.primary.setObjectName("primary")
-        row.addWidget(self.primary)
-        row.addWidget(action("Compro&bar disponibilidad", lambda: self.work(self.sync)))
+        row.addStretch()
+        self.primary = action("", self.primary_action)
+        self.retry = action("&No salió", self.retry_action)
         self.snooze_button = action("&Posponer", self.snooze)
-        row.addWidget(self.snooze_button)
+        for button in (self.primary, self.retry, self.snooze_button):
+            row.addWidget(button)
         row.addStretch()
         box.addLayout(row)
-        self.retry = action("No salió la página…", self.retry_action)
-        box.addWidget(self.retry, alignment=Qt.AlignmentFlag.AlignLeft)
-        box.addWidget(action("&Vista previa", self.preview), alignment=Qt.AlignmentFlag.AlignLeft)
-        box.addStretch()
-
-    def ink_tab(self):
-        box = self.panel("&Tinta")
-        box.addWidget(QLabel("DEPÓSITOS   /   LECTURAS ESTIMADAS DEL DISPOSITIVO"))
-        tank_row = QHBoxLayout()
+        box.addStretch(3)
+        inks = QHBoxLayout()
+        inks.setSpacing(16)
         self.tanks = {}
-        for channel, (color, hexcolor) in COLORS.items():
-            col = QVBoxLayout()
-            label = QLabel(f"{channel} · {color}")
-            label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            bar = QProgressBar(orientation=Qt.Orientation.Vertical, textVisible=False)
-            bar.setFixedSize(41, 140)
-            bar.setAccessibleName(f"Estimación de tinta {color}")
+        for channel, (_, hexcolor) in COLORS.items():
+            column = QVBoxLayout()
+            bar = QProgressBar(textVisible=False)
+            bar.setFixedHeight(6)
             bar.setStyleSheet(f"QProgressBar::chunk {{ background: {hexcolor}; }}")
-            value = QLabel("—")
-            value.setTextFormat(Qt.TextFormat.PlainText)
-            value.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            col.addWidget(label)
-            col.addWidget(bar, alignment=Qt.AlignmentFlag.AlignCenter)
-            col.addWidget(value)
-            tank_row.addLayout(col, 1)
-            self.tanks[channel] = bar, value
-        box.addLayout(tank_row)
-        self.ink_status = QLabel()
-        self.ink_status.setWordWrap(True)
-        box.addWidget(self.ink_status)
-        box.addWidget(action("&Actualizar lecturas", lambda: self.work(self.sync)),
-                      alignment=Qt.AlignmentFlag.AlignLeft)
-        self.ink_history = QTableWidget(0, 4)
-        self.ink_history.setHorizontalHeaderLabels(["Fecha", "Canal", "Lectura", "Fuente"])
-        self.ink_history.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.ink_history.horizontalHeader().setStretchLastSection(True)
-        box.addWidget(self.ink_history, 1)
+            caption = label("muted")
+            column.addWidget(bar)
+            column.addWidget(caption)
+            column.addStretch()
+            inks.addLayout(column, 1)
+            self.tanks[channel] = bar, caption
+        box.addLayout(inks)
+        box.addSpacing(8)
+        row = QHBoxLayout()
+        self.signal = label()
+        self.signal.setWordWrap(False)
+        self.operating = label("muted")
+        row.addWidget(self.signal)
+        row.addWidget(self.operating, 1)
+        self.preview_button = action("&Vista previa", self.preview, "flat")
+        self.check_button = action("Compro&bar", lambda: self.work(self.sync), "flat")
+        row.addWidget(self.preview_button)
+        row.addWidget(self.check_button)
+        box.addLayout(row)
 
     def history_tab(self):
         box = self.panel("&Historial")
+        heading = label("section")
+        heading.setText("Mantenimiento")
+        box.addWidget(heading)
         self.table = QTableWidget(0, 4)
         self.table.setHorizontalHeaderLabels(["Fecha", "Ciclo", "Estado", "Evidencia"])
-        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.table.horizontalHeader().setStretchLastSection(True)
-        self.table.setColumnWidth(0, 155)
-        self.table.setColumnWidth(2, 165)
-        box.addWidget(self.table)
+        self.ink_status = label("section")
+        self.ink_history = QTableWidget(0, 4)
+        self.ink_history.setHorizontalHeaderLabels(["Fecha", "Canal", "Lectura", "Fuente"])
+        for table in (self.table, self.ink_history):
+            table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+            table.horizontalHeader().setStretchLastSection(True)
+            table.verticalHeader().setVisible(False)
+            table.setColumnWidth(0, 130)
+            table.setColumnWidth(1, 80)
+        box.addWidget(self.table, 1)
+        box.addWidget(self.ink_status)
+        box.addWidget(self.ink_history, 1)
+
+    def paint_icons(self):
+        colors = THEMES[self.dark]
+        for index, name in enumerate(("home", "history", "settings")):
+            self.tabs.setTabIcon(index, QIcon(pixmap(name, colors["muted"])))
+        for button, name in ((self.retry, "x"), (self.snooze_button, "clock")):
+            button.setIcon(QIcon(pixmap(name, colors["fg"])))
+        for button, name in ((self.preview_button, "eye"), (self.check_button, "refresh")):
+            button.setIcon(QIcon(pixmap(name, colors["muted"])))
+        self.signal.setPixmap(pixmap("wifi", colors["muted"], 16))
 
     def config_tab(self):
         box = self.panel("&Ajustes")
@@ -283,66 +299,74 @@ class Window(QMainWindow):
 
     def render(self):
         cfg, c = self.app.settings(), self.app.status()
-        apply_theme(QApplication.instance(), cfg["theme"] == "dark")
-        remaining = max(0, c["due"] - self.app.now())
-        self.days.setText(f"{ceil(remaining / 86400):02d} días")
-        self.progress.setValue(max(0, round(100 * (1 - remaining / (cfg["interval"] * 86400)))))
+        dark = cfg["theme"] == "dark"
+        if dark != self.dark:
+            self.dark = dark
+            apply_theme(QApplication.instance(), dark)
+            self.paint_icons()
+        colors, now = THEMES[dark], self.app.now()
         readings = self.app.readings(cfg["identity"])
         latest = next((s for s in readings if not s["color"]), {})
-        self.operating.setText(OPERATING.get(latest.get("availability"), "Desconocida"))
-        self.state.setText(STATES[c["state"]])
-        self.last.setText(when(c["last_ok"]))
-        self.next.setText(when(c["due"]))
-        note = c["evidence"] or ""
-        if c["state"] == "WAITING_FOR_PRINTER":
-            note = "Mantenimiento pendiente. Enciende tu HP Smart Tank 583 para continuar."
-        if c["state"] == "UNVERIFIED":
-            note = "Verifica la página física y su código antes de cerrar el ciclo. " + note
-        if c["snoozed"] and c["snoozed"] > self.app.now():
-            note += " · Reanudar: " + when(c["snoozed"])
-        self.note.setText(note)
+        self.view = view = home.describe(c, cfg["queue"], latest.get("availability"), now)
+        self.glyph.setPixmap(pixmap(view.icon, colors[view.tone], 48))
+        self.state.setText(view.title)
+        self.state.setToolTip(c["evidence"] or "")
+        self.note.setText(view.detail)
+        self.primary.setVisible(bool(view.action))
+        if view.action:
+            self.primary.setText("&" + view.button)
+            self.primary.setIcon(QIcon(pixmap(ACTION_ICONS[view.action],
+                                              colors["on_accent" if view.emphasis else "fg"])))
+            self.primary.setProperty("emphasis", view.emphasis)
+            self.primary.style().unpolish(self.primary)
+            self.primary.style().polish(self.primary)
+        self.retry.setVisible(view.retry)
+        self.snooze_button.setVisible(view.snooze)
         if c["state"] not in {"PRINTING", "SUBMITTING"}:
             self.follow.stop()
         elif not self.follow.isActive():
             self.follow.start()
-        self.retry.setVisible(c["state"] == "UNVERIFIED")
-        self.primary.setText("&Confirmar página" if c["state"] == "UNVERIFIED" else "&Imprimir ahora")
-        self.primary.setEnabled(c["state"] not in {"SUBMITTING", "PRINTING"} and bool(cfg["queue"]))
-        self.snooze_button.setEnabled(c["state"] != "SCHEDULED")
-        alerts = []
+        self.operating.setText(home.footer(latest.get("availability"), latest.get("at"), now))
         ink = [r for r in readings if r["color"]]
-        for channel, (bar, label) in self.tanks.items():
+        for channel, (bar, caption) in self.tanks.items():
             r = next((x for x in ink if x["color"] == channel), {})
             value = r.get("value")
-            stale = bool(r and (r["at"] != latest.get("at") or self.app.now() - r["at"] > 86400
+            stale = bool(r and (r["at"] != latest.get("at") or now - r["at"] > 86400
                                 or latest.get("availability") in {"UNREACHABLE", "UNKNOWN"}))
             bar.setValue(round(value) if value is not None else 0)
-            text = f"{value:g} % · {r['source']}" if value is not None else r.get("detail") or "Sin dato"
-            label.setText(text + ("\nDesactualizada" if stale else ""))
-            label.setToolTip(when(r.get("at")))
-            if value is not None and not stale and value <= 2:
-                alerts.append(COLORS[channel][0])
+            text = f"{COLORS[channel][0]} {value:g} %" if value is not None else f"{COLORS[channel][0]} —"
+            if stale:
+                text += "\ndesactualizada"
+            elif value is not None and value <= 2:
+                text += " · baja"
+            caption.setText(text)
+            caption.setToolTip(" · ".join(filter(None, ["Estimación de la impresora", r.get("source"),
+                                                        r.get("detail"), when(r.get("at"))])))
         info = json.loads(latest.get("detail", "{}"))
-        # Keep printer-provided strings as plain text, not Qt rich text.
-        self.ink_status.setTextFormat(Qt.TextFormat.PlainText)
-        self.ink_status.setText("Última comprobación: " + when(latest.get("at")) +
-                                (" · Nivel bajo: " + ", ".join(alerts) if alerts else "") +
-                                (f" · Impresiones: {info['impressions']['total']}"
-                                 if "total" in info.get("impressions", {}) else ""))
+        self.ink_status.setText("Lecturas de tinta" + (f" · Impresiones: {info['impressions']['total']}"
+                                                       if "total" in info.get("impressions", {}) else ""))
         self.fill(self.ink_history, [(when(r["at"]), r["color"],
                                      f"{r['value']:g} {r['unit']}" if r["value"] is not None else
                                      r["detail"] or "Desconocida", r["source"]) for r in ink])
         self.fill(self.table, [(when(r["at"]), r["cycle"][:8], STATES.get(r["state"], r["state"]),
-                                r["evidence"] or "") for r in self.app.history()])
+                                readable(r["evidence"])) for r in self.app.history()])
 
     @staticmethod
     def fill(table, rows):
         table.setRowCount(len(rows))
         for i, row in enumerate(rows):
             for j, value in enumerate(row):
-                table.setItem(i, j, QTableWidgetItem(value))
+                item = QTableWidgetItem(value)
+                item.setToolTip(value)
+                table.setItem(i, j, item)
 
     def primary_action(self):
+        if self.view.action == "settings":
+            self.tabs.setCurrentIndex(2)
+            return
+        if self.view.action == "check":
+            self.work(self.sync)
+            return
         c = self.app.status()
         confirm = c["state"] == "UNVERIFIED"
         text = (f"¿Verificaste en papel el patrón del ciclo {c['id'][:8]}?"
