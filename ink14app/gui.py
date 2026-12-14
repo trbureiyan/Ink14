@@ -1,6 +1,7 @@
 """Spanish desktop UI. Printer and database work run outside the GUI thread."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, time, timedelta
+from html import escape
 import json
 from math import ceil
 from pathlib import Path
@@ -44,6 +45,11 @@ def readable(evidence):
     if evidence and evidence.startswith('{"interval"'):
         return f"Intervalo de {json.loads(evidence)['interval']} días"
     return evidence or ""
+
+
+def literal(text):
+    """Qt renders markup in tooltips; show outside text exactly as it came."""
+    return f"<p style='white-space:pre-wrap'>{escape(text)}</p>" if text else ""
 
 
 def action(text, fn, name=""):
@@ -310,7 +316,7 @@ class Window(QMainWindow):
         self.view = view = home.describe(c, cfg["queue"], latest.get("availability"), now)
         self.glyph.setPixmap(pixmap(view.icon, colors[view.tone], 48))
         self.state.setText(view.title)
-        self.state.setToolTip(c["evidence"] or "")
+        self.state.setToolTip(literal(c["evidence"]))
         self.note.setText(view.detail)
         self.primary.setVisible(bool(view.action))
         if view.action:
@@ -340,8 +346,8 @@ class Window(QMainWindow):
             elif value is not None and value <= 2:
                 text += " · baja"
             caption.setText(text)
-            caption.setToolTip(" · ".join(filter(None, ["Estimación de la impresora", r.get("source"),
-                                                        r.get("detail"), when(r.get("at"))])))
+            caption.setToolTip(literal(" · ".join(filter(None, ["Estimación de la impresora", r.get("source"),
+                                                                r.get("detail"), when(r.get("at"))]))))
         info = json.loads(latest.get("detail", "{}"))
         self.ink_status.setText("Lecturas de tinta" + (f" · Impresiones: {info['impressions']['total']}"
                                                        if "total" in info.get("impressions", {}) else ""))
@@ -357,7 +363,7 @@ class Window(QMainWindow):
         for i, row in enumerate(rows):
             for j, value in enumerate(row):
                 item = QTableWidgetItem(value)
-                item.setToolTip(value)
+                item.setToolTip(literal(value))
                 table.setItem(i, j, item)
 
     def primary_action(self):

@@ -176,3 +176,26 @@ def test_window_follows_a_queued_job_until_it_asks_for_confirmation(setup, monke
     wait_until(lambda: window.primary.text() == "&Sí, salió")
     assert app.status()["confirmed"] is None and printer.sends == 0
     window.close()
+
+
+def test_window_tooltips_show_outside_text_literally(setup, monkeypatch):
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtGui import QTextDocument
+    from PySide6.QtWidgets import QApplication
+    gui = importlib.import_module("ink14app.gui")
+    Reading = importlib.import_module("ink14app.telemetry").Reading
+    app, printer, now, make = setup
+    markup = '<img src="x">'
+    app.update(app.status(), "WAITING_FOR_PRINTER", markup)
+    app.record("synthetic", "AVAILABLE", [Reading("K", 50, "%", markup, "estimated", markup)], {})
+    app.configure(identity="synthetic")
+    monkeypatch.setattr(gui, "queues", lambda: [])
+    qt = QApplication.instance() or QApplication([])
+    window = gui.Window(app)
+    evidence = next(window.table.item(row, 3) for row in range(window.table.rowCount())
+                    if window.table.item(row, 3).text() == markup)
+    for tip in (window.state.toolTip(), window.tanks["K"][1].toolTip(), evidence.toolTip()):
+        shown = QTextDocument()
+        shown.setHtml(tip)
+        assert "<img" not in tip and markup in shown.toPlainText()
+    window.close()
