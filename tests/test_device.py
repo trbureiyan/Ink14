@@ -56,6 +56,24 @@ def test_discovery_rejects_unrelated_or_ambiguous_queue():
     assert w.match_pnp("Microsoft Print to PDF", [hp]) is None
 
 
+@pytest.mark.parametrize("uris, expected", [
+    (["http://10.0.0.50:631/ipp/print", "http://10.0.0.50/#hId-pgAirPrint",
+      "https://10.0.0.50:631/ipp/print"], "ipps://10.0.0.50:631/ipp/print"),
+    (["https://10.0.0.51:631/ipp/print", "ipps://10.0.0.50:631/ipp/print"],
+     "ipps://10.0.0.50:631/ipp/print"),
+    (["http://10.0.0.50:631/ipp/print", "https://10.0.0.50/#hId-pgAirPrint"], None),
+])
+def test_discovery_reads_the_secure_print_address_windows_registered(monkeypatch, uris, expected):
+    import json
+    from types import SimpleNamespace
+    w = importlib.import_module("ink14app.windows")
+    device = {"name": "HP Smart Tank 580-590 series [ABC123]", "uuid": "test", "uris": uris}
+    monkeypatch.setattr(w.subprocess, "run",
+                        lambda *_, **__: SimpleNamespace(returncode=0, stdout=json.dumps([device])))
+    found = w.discover("HP Smart Tank 580-590 series [ABC123]")
+    assert (found and found["uri"]) == expected
+
+
 def test_cdm_prefers_tanks_to_cartridges():
     p = importlib.import_module("ink14app.telemetry")
     rows = p.cdm_readings({"suppliesList": [

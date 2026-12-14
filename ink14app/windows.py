@@ -28,15 +28,22 @@ def match_pnp(queue, devices):
     return next(iter(matches.values())) if len(matches) == 1 else None
 
 
+def endpoint(uris):
+    # Windows may register the printer's IPPS service only as https://host:631/ipp/...
+    secure = [u for u in uris if u.startswith("ipps://")]
+    secure += ["ipps://" + u[8:] for u in uris if re.match(r"https://[^/]+:631/ipp/", u)]
+    return next(iter(secure + [u for u in uris if u.startswith("ipp://")]), None)
+
+
 def discover(queue):
     script = r"""
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $items = @(Get-PnpDevice -PresentOnly | Where-Object InstanceId -Like 'SWD\IPP\*' | ForEach-Object {
-    $endpoint = Get-PnpDeviceProperty -InstanceId $_.InstanceId -ErrorAction SilentlyContinue |
-      Where-Object { $_.Data -is [string] -and $_.Data -match '^ipps?://' } |
-      Select-Object -First 1 -ExpandProperty Data
-    if ($endpoint) {
-        @{name=$_.FriendlyName; uuid=($_.InstanceId.Split('\')[-1].ToLower()); uri=$endpoint}
+    $uris = @(Get-PnpDeviceProperty -InstanceId $_.InstanceId -ErrorAction SilentlyContinue |
+      Where-Object { $_.Data -is [string] -and $_.Data -match '^(ipps?|https)://' } |
+      Select-Object -ExpandProperty Data)
+    if ($uris) {
+        @{name=$_.FriendlyName; uuid=($_.InstanceId.Split('\')[-1].ToLower()); uris=$uris}
     }
 })
 ConvertTo-Json -Compress -InputObject $items
@@ -47,7 +54,9 @@ ConvertTo-Json -Compress -InputObject $items
                             creationflags=subprocess.CREATE_NO_WINDOW)
     if result.returncode or not result.stdout.strip():
         return None
-    return match_pnp(queue, json.loads(result.stdout))
+    devices = [{"name": d["name"], "uuid": d["uuid"], "uri": uri}
+               for d in json.loads(result.stdout) if (uri := endpoint(d["uris"]))]
+    return match_pnp(queue, devices)
 
 
 @contextmanager
